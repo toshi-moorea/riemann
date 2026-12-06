@@ -1,0 +1,2447 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>リーマン・ゼータ関数 ζ(s) 複素関数ビューワー（臨界直線グラフ付き）</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, Noto Sans JP, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            sci: {
+              bg: '#090d16',
+              panel: '#101726',
+              card: '#162033',
+              border: '#23314d',
+              accent: '#38bdf8',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* カスタムスクロールバーとスライダーの微調整 */
+    body {
+      background-color: #090d16;
+      color: #e2e8f0;
+      overscroll-behavior: none;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #23314d;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #38bdf8;
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+    /* キャンバス操作時のテキスト選択・ブラウザジェスチャー防止 */
+    #canvas-container {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:h-screen lg:overflow-hidden font-sans antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- ヘッダー -->
+  <header class="shrink-0 h-14 px-4 sm:px-6 bg-sci-panel/90 backdrop-blur border-b border-sci-border flex items-center justify-between z-20">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-rose-500 via-emerald-400 to-sky-500 p-[2px] shrink-0 shadow-lg shadow-sky-500/20">
+        <div class="w-full h-full bg-sci-bg rounded-[6px] flex items-center justify-center font-mono font-bold text-xs text-sky-300">
+          ζ(s)
+        </div>
+      </div>
+      <div class="truncate">
+        <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-100 truncate">
+          リーマン・ゼータ関数ビューワー <span class="hidden sm:inline text-xs font-normal text-slate-400 ml-1.5">Domain Coloring &amp; Critical Line Studio</span>
+        </h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+      <!-- レンダリング状態バッジ -->
+      <div id="render-status" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sci-card border border-sci-border text-[11px] font-mono text-slate-300">
+        <span id="render-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="render-text">高精細</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインレイアウト: 左(キャンバス+臨界直線グラフ) + 右(コントロール&インスペクター) -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden">
+
+    <!-- 左側カラム: 上(定義域着色キャンバス) + 下(臨界直線グラフパネル) -->
+    <div class="flex-1 flex flex-col min-w-0 min-h-0">
+
+      <!-- 上部: インタラクティブ・キャンバス領域 -->
+      <section class="relative flex-1 min-h-[42vh] sm:min-h-[46vh] lg:min-h-0 bg-black flex items-center justify-center overflow-hidden" id="canvas-container">
+        <!-- メインの定義域着色キャンバス -->
+        <canvas id="plot-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+        <!-- 座標軸・臨界直線・零点マーカー・現在点トレース・クロスヘア用の透過オーバーレイキャンバス -->
+        <canvas id="overlay-canvas" class="absolute inset-0 w-full h-full block pointer-events-none"></canvas>
+
+        <!-- 左上: 現在の関数・カメラ座標オーバーレイ -->
+        <div class="absolute top-3 left-3 sm:top-4 sm:left-4 pointer-events-none flex flex-col gap-1.5 max-w-[78%]">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sci-bg/80 backdrop-blur-md border border-sci-border/80 shadow-lg">
+            <span id="hud-formula" class="font-mono text-sm sm:text-base font-semibold text-sky-300">w = ζ(s)</span>
+            <span class="text-slate-600">|</span>
+            <span id="hud-label" class="text-xs text-slate-300 truncate">臨界直線 Re(s) = 1/2 上の解析</span>
+          </div>
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-sci-bg/70 backdrop-blur-sm border border-sci-border/60 text-[11px] font-mono text-slate-400 w-fit">
+            <span id="hud-camera">中心: (0.50, 17.50) / 高さ: 38.0</span>
+          </div>
+        </div>
+
+        <!-- 右下: ズーム＆リセット フローティングボタン -->
+        <div class="absolute bottom-3 right-3 sm:bottom-4 sm:right-4 flex items-center gap-1.5 bg-sci-panel/85 backdrop-blur-md p-1.5 rounded-xl border border-sci-border shadow-xl">
+          <button id="btn-zoom-in" type="button" title="拡大" class="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-sci-card hover:bg-slate-700 active:scale-95 text-slate-100 font-bold text-lg flex items-center justify-center transition">
+            ＋
+          </button>
+          <button id="btn-zoom-out" type="button" title="縮小" class="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-sci-card hover:bg-slate-700 active:scale-95 text-slate-100 font-bold text-lg flex items-center justify-center transition">
+            −
+          </button>
+          <div class="w-[1px] h-6 bg-sci-border mx-0.5"></div>
+          <button id="btn-reset" type="button" title="臨界直線の初期視点へリセット" class="px-3 h-9 sm:h-10 rounded-lg bg-sci-card hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-medium flex items-center justify-center transition">
+            リセット
+          </button>
+        </div>
+
+        <!-- 左下: 操作ヒント -->
+        <div class="hidden sm:flex absolute bottom-4 left-4 pointer-events-none items-center gap-2 px-2.5 py-1 rounded-lg bg-sci-bg/65 backdrop-blur-sm border border-sci-border/50 text-[11px] text-slate-400">
+          <span>ドラッグ: 移動</span>
+          <span class="text-slate-600">•</span>
+          <span>ホイール: ズーム</span>
+          <span class="text-slate-600">•</span>
+          <span>ホバー: 複素数を計測</span>
+        </div>
+      </section>
+
+      <!-- 下部: 臨界直線 Re(s) = 1/2 グラフパネル -->
+      <section id="line-graph-panel" class="shrink-0 bg-sci-panel/95 border-t border-sci-border flex flex-col">
+        <!-- コントロールヘッダー -->
+        <div class="px-3 py-2 border-b border-sci-border/70 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+            <h2 id="line-graph-title" class="text-xs font-bold text-slate-200 truncate">臨界直線グラフ</h2>
+            <span id="line-graph-eq" class="hidden md:inline font-mono text-[11px] text-amber-300/90">s = 1/2 + it</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- 移動トレース再生ボタン -->
+            <button id="btn-line-play" type="button" title="Re(s)=1/2 上を t が上昇するアニメーション" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 active:scale-95 border border-amber-400/50 text-amber-300 text-[11px] font-medium flex items-center gap-1 transition">
+              <span id="line-play-icon">▶</span>
+              <span id="line-play-label">移動</span>
+            </button>
+
+            <!-- 虚部 t スライダー -->
+            <div class="flex items-center gap-1.5 bg-sci-bg/80 border border-sci-border/80 rounded-lg px-2 py-1">
+              <span class="font-mono text-[11px] text-amber-300 shrink-0" id="val-line-t">t=14.13</span>
+              <input id="slider-line-t" type="range" min="0" max="35" step="0.05" value="14.13" class="w-20 sm:w-28 h-1.5 bg-sci-card rounded-lg cursor-pointer" />
+            </div>
+
+            <!-- 表示系列トグルチップ -->
+            <div class="flex items-center gap-1 font-mono text-[10px]">
+              <button type="button" data-series="mag" class="series-toggle px-2 py-0.5 rounded-md border border-slate-300/60 bg-slate-200/15 text-slate-100 transition">|ζ|</button>
+              <button type="button" data-series="re" class="series-toggle px-2 py-0.5 rounded-md border border-sky-400/60 bg-sky-400/15 text-sky-300 transition">Re</button>
+              <button type="button" data-series="im" class="series-toggle px-2 py-0.5 rounded-md border border-rose-400/60 bg-rose-400/15 text-rose-300 transition">Im</button>
+              <button type="button" data-series="arg" class="series-toggle px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-400/15 text-amber-300 transition">arg</button>
+            </div>
+
+            <!-- 折りたたみボタン -->
+            <button id="btn-line-toggle" type="button" title="グラフを開閉" class="px-2 py-1 rounded-lg bg-sci-card hover:bg-slate-700 border border-sci-border text-[11px] text-slate-300 transition">
+              閉じる
+            </button>
+          </div>
+        </div>
+
+        <!-- グラフ描画本体（左: tに対する波形 / 右: w平面の軌跡） -->
+        <div id="line-graph-body" class="p-2.5 flex flex-col sm:flex-row gap-2.5 sm:h-[230px]">
+          <!-- 左: 波形グラフ -->
+          <div class="flex-1 min-w-0 h-[185px] sm:h-full bg-sci-bg/95 border border-sci-border/80 rounded-xl relative overflow-hidden">
+            <canvas id="line-wave-canvas" class="w-full h-full block cursor-crosshair"></canvas>
+            <!-- 右上リアルタイム数値オーバーレイ -->
+            <div id="line-readout" class="absolute top-1.5 right-2 pointer-events-none flex flex-wrap items-center justify-end gap-x-2.5 gap-y-0.5 px-2 py-0.5 rounded-md bg-sci-bg/85 backdrop-blur-sm border border-sci-border/60 font-mono text-[10px]">
+              <span class="text-slate-100" id="line-val-mag">|ζ|=0.00</span>
+              <span class="text-sky-300" id="line-val-re">Re=0.00</span>
+              <span class="text-rose-300" id="line-val-im">Im=0.00</span>
+              <span class="text-amber-300" id="line-val-arg">arg=0°</span>
+            </div>
+          </div>
+
+          <!-- 右: w平面上の軌跡 -->
+          <div class="w-full sm:w-[220px] lg:w-[235px] shrink-0 h-[185px] sm:h-full bg-sci-bg/95 border border-sci-border/80 rounded-xl relative overflow-hidden">
+            <canvas id="line-orbit-canvas" class="w-full h-full block"></canvas>
+            <div class="absolute top-1.5 left-2 pointer-events-none flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-sci-bg/80 border border-sci-border/50 text-[10px]">
+              <span class="font-semibold text-slate-200">w平面の軌跡</span>
+              <span id="line-orbit-info" class="font-mono text-sky-300">零点通過 1回</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- 右側: サイドバー（臨界直線設定・零点リスト・インスペクター・表示設定・色ガイド） -->
+    <aside class="w-full lg:w-[395px] xl:w-[425px] shrink-0 bg-sci-panel border-t lg:border-t-0 lg:border-l border-sci-border lg:overflow-y-auto p-4 space-y-4">
+
+      <!-- 1. 臨界直線・観察範囲コントロール -->
+      <div class="bg-sci-card/70 border border-sci-border rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">臨界直線・観察範囲</h2>
+          <span class="text-[11px] text-sky-400/90 font-mono">s = σ + it</span>
+        </div>
+
+        <!-- グラフ虚部区間プリセット -->
+        <div class="space-y-1.5">
+          <div class="text-[10px] text-slate-400">グラフの虚部 t の範囲</div>
+          <div id="range-presets" class="grid grid-cols-5 gap-1.5">
+            <!-- JSで生成 -->
+          </div>
+        </div>
+
+        <!-- 実部 σ の微調整（デフォルトは臨界直線 Re(s) = 1/2） -->
+        <div class="space-y-1.5 pt-2 border-t border-sci-border/70">
+          <div class="flex items-center justify-between text-xs">
+            <label for="slider-sigma" class="text-slate-300 font-medium">走査線の実部 σ = Re(s)</label>
+            <div class="flex items-center gap-1.5">
+              <span id="val-sigma" class="font-mono text-amber-300 font-semibold">0.50 (1/2)</span>
+              <button id="btn-sigma-half" type="button" class="px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-[10px] font-mono text-amber-300 transition">
+                1/2
+              </button>
+            </div>
+          </div>
+          <input id="slider-sigma" type="range" min="0.10" max="0.90" step="0.01" value="0.50" class="w-full h-2 bg-sci-bg rounded-lg cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-slate-500 font-mono">
+            <span>0.10</span>
+            <span class="text-amber-300/90">0.50 (臨界直線)</span>
+            <span>0.90</span>
+          </div>
+        </div>
+
+        <!-- 移動時のカメラ追従チェック -->
+        <label class="flex items-center justify-between gap-2 pt-1 border-t border-sci-border/70 cursor-pointer group">
+          <div class="text-xs text-slate-300 group-hover:text-sky-300 transition">アニメーション再生中にカメラを t へ追従</div>
+          <input id="opt-follow-cam" type="checkbox" class="w-4 h-4 rounded accent-sky-400 cursor-pointer shrink-0" />
+        </label>
+
+        <!-- 動的解説 -->
+        <div id="zeta-description" class="text-xs leading-relaxed text-slate-300 bg-sci-bg/70 border border-sci-border/70 rounded-xl p-2.5">
+          臨界直線 Re(s) = 1/2 上を t が上昇するとき、ζ(1/2 + it) の軌跡は原点 w = 0 を繰り返し通り抜けます。その通過点が、素数の分布を支配する非自明な零点です。
+        </div>
+
+        <!-- おすすめ視点プリセット -->
+        <div class="pt-2 border-t border-sci-border/80 space-y-1.5">
+          <div class="text-[10px] font-bold text-slate-400">おすすめ視点</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-view="critical" class="view-btn px-2.5 py-1.5 rounded-xl bg-sci-bg/80 hover:bg-slate-800 border border-sci-border hover:border-sky-500/50 transition text-[11px] text-sky-300 font-medium text-left flex items-center justify-between">
+              <span>臨界直線 (0〜35)</span>
+              <span class="font-mono text-[9px] text-slate-400">Re=1/2</span>
+            </button>
+            <button type="button" data-view="overview" class="view-btn px-2.5 py-1.5 rounded-xl bg-sci-bg/80 hover:bg-slate-800 border border-sci-border hover:border-sky-500/50 transition text-[11px] text-slate-200 font-medium text-left flex items-center justify-between">
+              <span>全体と自明零点</span>
+              <span class="font-mono text-[9px] text-slate-400">(-2, 0)</span>
+            </button>
+            <button type="button" data-view="pole" class="view-btn px-2.5 py-1.5 rounded-xl bg-sci-bg/80 hover:bg-slate-800 border border-sci-border hover:border-sky-500/50 transition text-[11px] text-slate-200 font-medium text-left flex items-center justify-between">
+              <span>極 s = 1 の拡大</span>
+              <span class="font-mono text-[9px] text-slate-400">(1, 0)</span>
+            </button>
+            <button type="button" data-view="first-zero" class="view-btn px-2.5 py-1.5 rounded-xl bg-sci-bg/80 hover:bg-slate-800 border border-sci-border hover:border-sky-500/50 transition text-[11px] text-slate-200 font-medium text-left flex items-center justify-between">
+              <span>第1零点の拡大</span>
+              <span class="font-mono text-[9px] text-slate-400">t≈14.13</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 非自明な零点一覧 -->
+      <div class="bg-sci-card/70 border border-sci-border rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">非自明な零点 ρₖ (Re = 1/2)</h2>
+          <span class="text-[10px] text-slate-400">クリックで拡大＆移動</span>
+        </div>
+        <div id="zeros-list" class="max-h-36 overflow-y-auto space-y-1 pr-1 font-mono text-[11px]">
+          <!-- JSで生成 -->
+        </div>
+        <div class="text-[10px] text-slate-400 leading-relaxed pt-1 border-t border-sci-border/60">
+          s = 1 に 1 位の極（白）、負の偶数 s = −2, −4, −6… に自明な零点（黒）が存在します。
+        </div>
+      </div>
+
+      <!-- 3. リアルタイム・インスペクター -->
+      <div class="bg-sci-card/70 border border-sci-border rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">複素数インスペクター</h2>
+          <span class="text-[10px] text-slate-400">カーソル / トレース位置</span>
+        </div>
+
+        <!-- 色見本スウォッチ + 位相コンパス + 数値表示 -->
+        <div class="flex items-center gap-3 bg-sci-bg/80 border border-sci-border/80 rounded-xl p-3">
+          <div class="flex flex-col items-center gap-1 shrink-0">
+            <div id="insp-swatch" class="w-12 h-12 rounded-xl border-2 border-slate-600/80 shadow-inner transition-colors duration-75" style="background-color: #000000;"></div>
+            <span class="text-[10px] font-mono text-slate-400" id="insp-hex">#000000</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1 shrink-0">
+            <div class="w-12 h-12 rounded-full bg-sci-card border border-sci-border flex items-center justify-center relative">
+              <svg viewBox="0 0 48 48" class="w-11 h-11">
+                <circle cx="24" cy="24" r="19" fill="none" stroke="#334155" stroke-width="1.2" />
+                <line x1="24" y1="5" x2="24" y2="43" stroke="#1e293b" stroke-width="1" />
+                <line x1="5" y1="24" x2="43" y2="24" stroke="#1e293b" stroke-width="1" />
+                <g id="insp-compass-needle" transform="rotate(0 24 24)">
+                  <line x1="24" y1="24" x2="40" y2="24" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+                  <polygon points="42,24 36,20.5 36,27.5" fill="#38bdf8" />
+                  <circle cx="24" cy="24" r="2.5" fill="#f8fafc" />
+                </g>
+              </svg>
+            </div>
+            <span class="text-[10px] font-mono text-slate-400">位相角</span>
+          </div>
+
+          <div class="flex-1 min-w-0 space-y-1.5 font-mono text-xs">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-slate-400 shrink-0">s =</span>
+              <span id="insp-z" class="text-slate-100 truncate">0.500 + 14.135i</span>
+            </div>
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="text-slate-400 shrink-0">ζ =</span>
+              <span id="insp-w" class="text-sky-300 truncate">0.000 + 0.000i</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 極座標パラメータ詳細 -->
+        <div class="grid grid-cols-2 gap-2 font-mono text-xs">
+          <div class="bg-sci-bg/60 border border-sci-border/70 rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400 mb-0.5 font-sans">絶対値 |ζ(s)| （明度）</div>
+            <div id="insp-mag" class="text-sm font-semibold text-slate-100 truncate">0.0000</div>
+            <div id="insp-log2" class="text-[10px] text-slate-400 mt-0.5">log₂|ζ| = −∞</div>
+          </div>
+          <div class="bg-sci-bg/60 border border-sci-border/70 rounded-xl p-2.5">
+            <div class="text-[10px] text-slate-400 mb-0.5 font-sans">位相角 arg(ζ) （色相）</div>
+            <div id="insp-arg-deg" class="text-sm font-semibold text-slate-100 truncate">0.0°</div>
+            <div id="insp-arg-rad" class="text-[10px] text-slate-400 mt-0.5">0.000 rad</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 対数明度と表示オプション -->
+      <div class="bg-sci-card/70 border border-sci-border rounded-2xl p-3.5 space-y-3.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">表示オプション（対数明度）</h2>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="slider-k" class="text-slate-300 font-medium">対数明度の傾き（コントラスト k）</label>
+            <span id="val-k" class="font-mono text-sky-300 font-semibold">0.55</span>
+          </div>
+          <input id="slider-k" type="range" min="0.15" max="1.50" step="0.05" value="0.55" class="w-full h-2 bg-sci-bg rounded-lg cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-slate-500 font-mono">
+            <span>0.15 (穏やか)</span>
+            <span>0.55 (標準)</span>
+            <span>1.50 (急峻)</span>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1 border-t border-sci-border/70">
+          <label class="flex items-center justify-between gap-2 py-1 cursor-pointer group">
+            <div>
+              <div class="text-xs font-medium text-slate-200 group-hover:text-sky-300 transition">対数等高線（|ζ| が2倍ごと）</div>
+              <div class="text-[10px] text-slate-400">2ᵐ ごとに明暗ステップを重ね増減速度を可視化</div>
+            </div>
+            <input id="opt-contours" type="checkbox" checked class="w-4 h-4 rounded accent-sky-400 cursor-pointer shrink-0" />
+          </label>
+
+          <label class="flex items-center justify-between gap-2 py-1 cursor-pointer group">
+            <div>
+              <div class="text-xs font-medium text-slate-200 group-hover:text-sky-300 transition">位相線（30°ごと）</div>
+              <div class="text-[10px] text-slate-400">等位相角の放射線をうっすら表示</div>
+            </div>
+            <input id="opt-phase" type="checkbox" class="w-4 h-4 rounded accent-sky-400 cursor-pointer shrink-0" />
+          </label>
+
+          <label class="flex items-center justify-between gap-2 py-1 cursor-pointer group">
+            <div>
+              <div class="text-xs font-medium text-slate-200 group-hover:text-sky-300 transition">座標軸・臨界帯・臨界直線</div>
+              <div class="text-[10px] text-slate-400">実軸・虚軸・臨界帯 (0&lt;Re&lt;1)・Re=1/2 を重ねる</div>
+            </div>
+            <input id="opt-axes" type="checkbox" checked class="w-4 h-4 rounded accent-sky-400 cursor-pointer shrink-0" />
+          </label>
+
+          <label class="flex items-center justify-between gap-2 py-1 cursor-pointer group">
+            <div>
+              <div class="text-xs font-medium text-slate-200 group-hover:text-sky-300 transition">零点・極マーカー</div>
+              <div class="text-[10px] text-slate-400">非自明な零点 ρₖ と極 s=1 の目印を表示</div>
+            </div>
+            <input id="opt-zeros-guide" type="checkbox" checked class="w-4 h-4 rounded accent-sky-400 cursor-pointer shrink-0" />
+          </label>
+        </div>
+      </div>
+
+      <!-- 5. 色の読み方ガイド（常設） -->
+      <div class="bg-sci-card/70 border border-sci-border rounded-2xl p-3.5 space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">色の読み方ガイド</h2>
+
+        <div class="flex items-center gap-3.5">
+          <div class="relative w-24 h-24 shrink-0 flex items-center justify-center">
+            <canvas id="legend-wheel" width="120" height="120" class="w-24 h-24 rounded-full"></canvas>
+            <span class="absolute right-[-6px] top-1/2 -translate-y-1/2 text-[9px] font-mono bg-sci-bg/90 px-1 rounded text-rose-400 border border-sci-border">0°</span>
+            <span class="absolute top-[-5px] left-1/2 -translate-x-1/2 text-[9px] font-mono bg-sci-bg/90 px-1 rounded text-lime-300 border border-sci-border">90°</span>
+            <span class="absolute left-[-12px] top-1/2 -translate-y-1/2 text-[9px] font-mono bg-sci-bg/90 px-1 rounded text-cyan-300 border border-sci-border">180°</span>
+            <span class="absolute bottom-[-5px] left-1/2 -translate-x-1/2 text-[9px] font-mono bg-sci-bg/90 px-1 rounded text-violet-300 border border-sci-border">-90°</span>
+          </div>
+
+          <div class="flex-1 space-y-2 text-[11px] leading-snug text-slate-300">
+            <div>
+              <span class="inline-block w-2 h-2 rounded-full bg-black border border-slate-400 mr-1 align-middle"></span>
+              <span class="font-semibold text-slate-100">零点 (ζ = 0)</span>：黒い中心。色が<span class="text-sky-300">反時計回り</span>に並ぶ。
+            </div>
+            <div>
+              <span class="inline-block w-2 h-2 rounded-full bg-white mr-1 align-middle"></span>
+              <span class="font-semibold text-slate-100">極 (ζ = ∞)</span>：白い中心。色が<span class="text-amber-300">時計回り</span>に並ぶ。
+            </div>
+            <div class="text-[10px] text-slate-400">
+              ※ 臨界直線 Re(s) = 1/2 上に黒い零点が次々と現れる様子を観察できます。
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 pt-1">
+          <div class="flex items-center justify-between text-[10px] text-slate-400">
+            <span>絶対値 |ζ(s)| → 対数明度 L = 1 / (1 + |ζ|⁻ᵏ)</span>
+          </div>
+          <canvas id="legend-lightness" width="320" height="18" class="w-full h-4 rounded-lg border border-sci-border block"></canvas>
+          <div class="flex justify-between text-[10px] font-mono text-slate-400 px-0.5">
+            <span>0 (黒)</span>
+            <span>0.1</span>
+            <span class="text-rose-400 font-semibold">1 (純色)</span>
+            <span>10</span>
+            <span class="text-slate-100">∞ (白)</span>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * リーマン・ゼータ関数 ζ(s) 定義域着色 & 臨界直線グラフビューワー
+     * ============================================================================
+     * - オイラー・マクローリン展開＋リーマン関数等式（Lanczos複素対数ガンマ関数）
+     * - 臨界直線 Re(s) = 1/2（および任意の Re(s) = σ）上の波形・w平面軌跡をリアルタイム描画
+     * - 定義域着色キャンバスと臨界直線トレースの完全連動
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. リーマン・ゼータ関数 ζ(s) 高精度計算エンジン
+    // --------------------------------------------------------------------------
+
+    const LANCZOS_G = 7;
+    const LANCZOS_P = [
+      0.99999999999980993,
+      676.5203681218851,
+      -1259.1392167224028,
+      771.32342877765313,
+      -176.61502916214059,
+      12.507343278686905,
+      -0.13857109526572012,
+      9.9843695780195716e-6,
+      1.5056327351493116e-7
+    ];
+
+    const BERNOULLI_COEFF = [
+      1 / 12,
+      -1 / 720,
+      1 / 30240,
+      -1 / 1209600,
+      1 / 47900160,
+      -691 / 1307674368000
+    ];
+
+    const HALF_LN_2PI = 0.5 * Math.log(2 * Math.PI);
+    const LN_2 = Math.LN2;
+    const LN_PI = Math.log(Math.PI);
+
+    // 事前計算した ln(n) テーブル（高虚部 t=65+ でも高精度を維持するため n=1..128）
+    const LN_TABLE = new Float64Array(129);
+    for (let n = 1; n <= 128; n++) {
+      LN_TABLE[n] = Math.log(n);
+    }
+
+    function complexLogGamma(zr, zi, out) {
+      const zmr = zr - 1.0;
+      const zmi = zi;
+
+      let xr = LANCZOS_P[0];
+      let xi = 0.0;
+
+      for (let i = 1; i < 9; i++) {
+        const dr = zmr + i;
+        const di = zmi;
+        const denom = dr * dr + di * di;
+        const p = LANCZOS_P[i];
+        xr += (p * dr) / denom;
+        xi -= (p * di) / denom;
+      }
+
+      const tr = zmr + LANCZOS_G + 0.5;
+      const ti = zmi;
+
+      const lnTr = 0.5 * Math.log(tr * tr + ti * ti);
+      const lnTi = Math.atan2(ti, tr);
+
+      const lnXr = 0.5 * Math.log(xr * xr + xi * xi);
+      const lnXi = Math.atan2(xi, xr);
+
+      const ar = zmr + 0.5;
+      const ai = zmi;
+      const mulR = ar * lnTr - ai * lnTi;
+      const mulI = ar * lnTi + ai * lnTr;
+
+      out[0] = HALF_LN_2PI + mulR - tr + lnXr;
+      out[1] = mulI - ti + lnXi;
+    }
+
+    const _zetaBuf1 = new Float64Array(2);
+    const _zetaBuf2 = new Float64Array(2);
+
+    function zetaEulerMaclaurin(sr, si, out) {
+      const d1r = sr - 1.0;
+      const d1i = si;
+      const d1sq = d1r * d1r + d1i * d1i;
+      if (d1sq < 1e-12) {
+        out[0] = 1e12;
+        out[1] = 0.0;
+        return;
+      }
+
+      const absT = Math.abs(si);
+      let N = 12;
+      if (absT > 16) {
+        N = Math.min(128, Math.ceil(absT * 0.65) + 6);
+      }
+
+      let sumR = 1.0;
+      let sumI = 0.0;
+
+      for (let n = 2; n < N; n++) {
+        const lnn = LN_TABLE[n];
+        const mag = Math.exp(-sr * lnn);
+        const ang = -si * lnn;
+        sumR += mag * Math.cos(ang);
+        sumI += mag * Math.sin(ang);
+      }
+
+      const lnN = LN_TABLE[N];
+      const nPowMag = Math.exp(-sr * lnN);
+      const nPowAng = -si * lnN;
+      const nPowR = nPowMag * Math.cos(nPowAng);
+      const nPowI = nPowMag * Math.sin(nPowAng);
+
+      // 積分項 N^{1-s} / (s - 1)
+      const numR = N * nPowR;
+      const numI = N * nPowI;
+      sumR += (numR * d1r + numI * d1i) / d1sq;
+      sumI += (numI * d1r - numR * d1i) / d1sq;
+
+      // 中点項 0.5 * N^{-s}
+      sumR += 0.5 * nPowR;
+      sumI += 0.5 * nPowI;
+
+      // ベルヌーイ補正項 (B_2 〜 B_12)
+      const invN = 1.0 / N;
+      const invN2 = invN * invN;
+
+      let termR = (sr * nPowR - si * nPowI) * invN;
+      let termI = (sr * nPowI + si * nPowR) * invN;
+
+      sumR += BERNOULLI_COEFF[0] * termR;
+      sumI += BERNOULLI_COEFF[0] * termI;
+
+      for (let k = 1; k < 6; k++) {
+        const a1 = sr + (2 * k - 1);
+        const a2 = sr + (2 * k);
+        const prodR = a1 * a2 - si * si;
+        const prodI = si * (a1 + a2);
+
+        const nextR = (termR * prodR - termI * prodI) * invN2;
+        const nextI = (termR * prodI + termI * prodR) * invN2;
+        termR = nextR;
+        termI = nextI;
+
+        const c = BERNOULLI_COEFF[k];
+        sumR += c * termR;
+        sumI += c * termI;
+      }
+
+      out[0] = sumR;
+      out[1] = sumI;
+    }
+
+    function evalZeta(sr, si, out) {
+      if (sr >= 0.5 || (sr * sr + si * si < 1e-4)) {
+        zetaEulerMaclaurin(sr, si, out);
+        return;
+      }
+
+      const oneMinusSr = 1.0 - sr;
+      const oneMinusSi = -si;
+
+      zetaEulerMaclaurin(oneMinusSr, oneMinusSi, _zetaBuf1);
+      const z1r = _zetaBuf1[0];
+      const z1i = _zetaBuf1[1];
+
+      complexLogGamma(oneMinusSr, oneMinusSi, _zetaBuf2);
+      const lgR = _zetaBuf2[0];
+      const lgI = _zetaBuf2[1];
+
+      const a = 0.5 * Math.PI * sr;
+      const b = 0.5 * Math.PI * si;
+      const absB = Math.abs(b);
+      const expNeg2B = Math.exp(-2.0 * absB);
+      const sinPartR = Math.sin(a) * 0.5 * (1.0 + expNeg2B);
+      const sinPartI = (b >= 0 ? 1.0 : -1.0) * Math.cos(a) * 0.5 * (1.0 - expNeg2B);
+
+      const expR = sr * LN_2 + (sr - 1.0) * LN_PI + lgR + absB;
+      const expI = si * LN_2 + si * LN_PI + lgI;
+
+      if (expR > 600) {
+        const ang = expI + Math.atan2(sinPartI, sinPartR) + Math.atan2(z1i, z1r);
+        out[0] = 1e12 * Math.cos(ang);
+        out[1] = 1e12 * Math.sin(ang);
+        return;
+      }
+
+      const preMag = Math.exp(expR);
+      const preR = preMag * Math.cos(expI);
+      const preI = preMag * Math.sin(expI);
+
+      const psR = preR * sinPartR - preI * sinPartI;
+      const psI = preR * sinPartI + preI * sinPartR;
+
+      out[0] = psR * z1r - psI * z1i;
+      out[1] = psR * z1i + psI * z1r;
+    }
+
+    // 既知の非自明な零点の虚部（最初の15個, Re(s) = 1/2）
+    const KNOWN_ZEROS_T = [
+      14.13472514,
+      21.02203964,
+      25.01085758,
+      30.42487613,
+      32.93506159,
+      37.58617816,
+      40.91871901,
+      43.32707328,
+      48.00515088,
+      49.77383248,
+      52.97032148,
+      56.44624770,
+      59.34704400,
+      60.83177852,
+      65.11254405
+    ];
+
+    // --------------------------------------------------------------------------
+    // 2. 色彩マッピング（対数ロジスティック明度 + HSL→RGB）
+    // --------------------------------------------------------------------------
+
+    function hslToRgb(h, s, l, rgbOut) {
+      const c = (1.0 - Math.abs(2.0 * l - 1.0)) * s;
+      const hp = (((h % 360) + 360) % 360) / 60.0;
+      const x = c * (1.0 - Math.abs((hp % 2.0) - 1.0));
+      let r1 = 0, g1 = 0, b1 = 0;
+
+      if (hp < 1)      { r1 = c; g1 = x; b1 = 0; }
+      else if (hp < 2) { r1 = x; g1 = c; b1 = 0; }
+      else if (hp < 3) { r1 = 0; g1 = c; b1 = x; }
+      else if (hp < 4) { r1 = 0; g1 = x; b1 = c; }
+      else if (hp < 5) { r1 = x; g1 = 0; b1 = c; }
+      else             { r1 = c; g1 = 0; b1 = x; }
+
+      const m = l - 0.5 * c;
+      rgbOut[0] = Math.max(0, Math.min(255, Math.round((r1 + m) * 255)));
+      rgbOut[1] = Math.max(0, Math.min(255, Math.round((g1 + m) * 255)));
+      rgbOut[2] = Math.max(0, Math.min(255, Math.round((b1 + m) * 255)));
+    }
+
+    function complexToRgb(u, v, k, showContours, showPhaseLines, rgbOut) {
+      if (!Number.isFinite(u) || !Number.isFinite(v)) {
+        rgbOut[0] = 255; rgbOut[1] = 255; rgbOut[2] = 255;
+        return;
+      }
+
+      const r2 = u * u + v * v;
+      if (r2 === 0) {
+        rgbOut[0] = 0; rgbOut[1] = 0; rgbOut[2] = 0;
+        return;
+      }
+
+      let theta = Math.atan2(v, u);
+      let hue = theta * (180.0 / Math.PI);
+      if (hue < 0) hue += 360.0;
+
+      const lnR = 0.5 * Math.log(r2);
+      let L = 1.0 / (1.0 + Math.exp(-k * lnR));
+
+      if (showContours && Number.isFinite(lnR)) {
+        const log2R = lnR * Math.LOG2E;
+        const frac = log2R - Math.floor(log2R);
+        const contourMod = 0.86 + 0.14 * frac;
+        const edgeDarken = (frac < 0.045) ? (0.88 + 0.12 * (frac / 0.045)) : 1.0;
+        const fade = 4.0 * L * (1.0 - L);
+        const factor = 1.0 - fade * (1.0 - contourMod * edgeDarken);
+        L = Math.max(0.0, Math.min(1.0, L * factor));
+      }
+
+      if (showPhaseLines) {
+        const sector = (hue % 30.0) / 30.0;
+        const dist = Math.min(sector, 1.0 - sector);
+        if (dist < 0.032) {
+          const strength = (1.0 - dist / 0.032) * 0.24 * (4.0 * L * (1.0 - L));
+          L = L * (1.0 - strength);
+        }
+      }
+
+      hslToRgb(hue, 0.92, L, rgbOut);
+    }
+
+    // --------------------------------------------------------------------------
+    // 3. アプリケーション状態とカメラ管理
+    // --------------------------------------------------------------------------
+
+    const DEFAULT_VIEW = { cx: 0.5, cy: 17.5, height: 38 };
+
+    const RANGE_PRESETS = [
+      { id: '0-25',   tMin: 0,   tMax: 25, label: '0〜25' },
+      { id: '0-35',   tMin: 0,   tMax: 35, label: '0〜35' },
+      { id: '0-50',   tMin: 0,   tMax: 50, label: '0〜50' },
+      { id: '35-65',  tMin: 35,  tMax: 65, label: '35〜65' },
+      { id: '-35-35', tMin: -35, tMax: 35, label: '±35' },
+    ];
+
+    const state = {
+      cx: 0.5,
+      cy: 17.5,
+      scale: 15.0,
+      k: 0.55,
+      showContours: true,
+      showPhase: false,
+      showAxes: true,
+      showZerosGuide: true,
+
+      cursorZ: { x: 0.5, y: 14.134725, active: false },
+
+      // 臨界直線グラフ状態
+      sigma: 0.5,             // Re(s) = 1/2 が標準
+      tMin: 0.0,
+      tMax: 35.0,
+      lineT: 14.134725,       // 初期位置は第1零点付近
+      lineGraphOpen: true,
+      lineSeries: { mag: true, re: true, im: true, arg: true },
+      linePlaying: false,
+      lineAnimLastTime: 0,
+      lineAnimRafId: null,
+      lineDragging: false,
+      followCam: false,
+
+      // サンプルキャッシュ（sigma, tMin, tMax が同じ間は再計算を省く）
+      cacheKey: '',
+      sampleCount: 0,
+      sampleTs: null,
+      sampleRe: null,
+      sampleIm: null,
+      sampleMag: null,
+      sampleArg: null,
+      sampleMaxAbs: 3.5,
+
+      // レンダリング制御
+      renderToken: 0,
+      refineTimer: null,
+      isDragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      dragOriginCx: 0,
+      dragOriginCy: 0,
+      pinchDist: 0,
+      pinchScale: 0,
+    };
+
+    const els = {
+      container: document.getElementById('canvas-container'),
+      plotCanvas: document.getElementById('plot-canvas'),
+      overlayCanvas: document.getElementById('overlay-canvas'),
+      hudFormula: document.getElementById('hud-formula'),
+      hudLabel: document.getElementById('hud-label'),
+      hudCamera: document.getElementById('hud-camera'),
+      renderDot: document.getElementById('render-dot'),
+      renderText: document.getElementById('render-text'),
+      // 臨界直線・サイドバーコントロール
+      rangePresets: document.getElementById('range-presets'),
+      sliderSigma: document.getElementById('slider-sigma'),
+      valSigma: document.getElementById('val-sigma'),
+      btnSigmaHalf: document.getElementById('btn-sigma-half'),
+      optFollowCam: document.getElementById('opt-follow-cam'),
+      zetaDescription: document.getElementById('zeta-description'),
+      zerosList: document.getElementById('zeros-list'),
+      // 臨界直線グラフパネル
+      lineGraphTitle: document.getElementById('line-graph-title'),
+      lineGraphEq: document.getElementById('line-graph-eq'),
+      lineGraphBody: document.getElementById('line-graph-body'),
+      btnLineToggle: document.getElementById('btn-line-toggle'),
+      btnLinePlay: document.getElementById('btn-line-play'),
+      linePlayIcon: document.getElementById('line-play-icon'),
+      linePlayLabel: document.getElementById('line-play-label'),
+      sliderLineT: document.getElementById('slider-line-t'),
+      valLineT: document.getElementById('val-line-t'),
+      lineWaveCanvas: document.getElementById('line-wave-canvas'),
+      lineOrbitCanvas: document.getElementById('line-orbit-canvas'),
+      lineValMag: document.getElementById('line-val-mag'),
+      lineValRe: document.getElementById('line-val-re'),
+      lineValIm: document.getElementById('line-val-im'),
+      lineValArg: document.getElementById('line-val-arg'),
+      lineOrbitInfo: document.getElementById('line-orbit-info'),
+      // 表示オプション
+      sliderK: document.getElementById('slider-k'),
+      valK: document.getElementById('val-k'),
+      optContours: document.getElementById('opt-contours'),
+      optPhase: document.getElementById('opt-phase'),
+      optAxes: document.getElementById('opt-axes'),
+      optZerosGuide: document.getElementById('opt-zeros-guide'),
+      btnZoomIn: document.getElementById('btn-zoom-in'),
+      btnZoomOut: document.getElementById('btn-zoom-out'),
+      btnReset: document.getElementById('btn-reset'),
+      // インスペクター
+      inspSwatch: document.getElementById('insp-swatch'),
+      inspHex: document.getElementById('insp-hex'),
+      inspNeedle: document.getElementById('insp-compass-needle'),
+      inspZ: document.getElementById('insp-z'),
+      inspW: document.getElementById('insp-w'),
+      inspMag: document.getElementById('insp-mag'),
+      inspLog2: document.getElementById('insp-log2'),
+      inspArgDeg: document.getElementById('insp-arg-deg'),
+      inspArgRad: document.getElementById('insp-arg-rad'),
+      // 凡例キャンバス
+      legendWheel: document.getElementById('legend-wheel'),
+      legendLightness: document.getElementById('legend-lightness'),
+    };
+
+    const plotCtx = els.plotCanvas.getContext('2d', { alpha: false });
+    const overlayCtx = els.overlayCanvas.getContext('2d');
+    const lineWaveCtx = els.lineWaveCanvas.getContext('2d');
+    const lineOrbitCtx = els.lineOrbitCanvas.getContext('2d');
+
+    let canvasCssW = 600;
+    let canvasCssH = 600;
+    let waveCssW = 400;
+    let waveCssH = 185;
+    let orbitCssW = 220;
+    let orbitCssH = 185;
+
+    function screenToComplex(sx, sy) {
+      return {
+        x: state.cx + (sx - canvasCssW * 0.5) / state.scale,
+        y: state.cy - (sy - canvasCssH * 0.5) / state.scale
+      };
+    }
+
+    function complexToScreen(zx, zy) {
+      return {
+        x: canvasCssW * 0.5 + (zx - state.cx) * state.scale,
+        y: canvasCssH * 0.5 - (zy - state.cy) * state.scale
+      };
+    }
+
+    function setCameraView({ cx, cy, width, height }) {
+      state.cx = cx;
+      state.cy = cy;
+      if (height !== undefined) {
+        state.scale = canvasCssH / height;
+      } else if (width !== undefined) {
+        const refSize = Math.min(canvasCssW, Math.max(canvasCssH, canvasCssW * 0.75));
+        state.scale = refSize / width;
+      }
+      updateCameraHud();
+    }
+
+    function updateCameraHud() {
+      const viewH = canvasCssH / state.scale;
+      els.hudCamera.textContent = `中心: (${state.cx.toFixed(2)}, ${state.cy.toFixed(2)}) / 高さ: ${formatCompact(viewH)}`;
+    }
+
+    function formatCompact(val) {
+      const abs = Math.abs(val);
+      if (abs >= 100) return val.toFixed(1);
+      if (abs >= 1) return val.toFixed(2);
+      if (abs >= 0.01) return val.toFixed(3);
+      return val.toExponential(2);
+    }
+
+    // --------------------------------------------------------------------------
+    // 4. プログレッシブレンダリングエンジン
+    // --------------------------------------------------------------------------
+
+    function setRenderStatus(mode) {
+      if (mode === 'preview') {
+        els.renderDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        els.renderText.textContent = 'プレビュー';
+      } else if (mode === 'rendering') {
+        els.renderDot.className = 'w-2 h-2 rounded-full bg-sky-400 animate-pulse';
+        els.renderText.textContent = '高精細描画中';
+      } else {
+        els.renderDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        els.renderText.textContent = '高精細';
+      }
+    }
+
+    function requestRender(immediateFull = false) {
+      state.renderToken++;
+      const token = state.renderToken;
+
+      if (state.refineTimer) {
+        clearTimeout(state.refineTimer);
+        state.refineTimer = null;
+      }
+
+      drawOverlay();
+      updateCameraHud();
+
+      if (immediateFull) {
+        renderFullProgressive(token);
+      } else {
+        renderLowRes(4);
+        setRenderStatus('preview');
+        state.refineTimer = setTimeout(() => {
+          if (state.renderToken === token) {
+            renderFullProgressive(token);
+          }
+        }, 120);
+      }
+    }
+
+    const previewCanvas = document.createElement('canvas');
+    const previewCtx = previewCanvas.getContext('2d', { alpha: false });
+
+    function renderLowRes(downscale) {
+      const w = Math.max(16, Math.floor(canvasCssW / downscale));
+      const h = Math.max(16, Math.floor(canvasCssH / downscale));
+
+      if (previewCanvas.width !== w || previewCanvas.height !== h) {
+        previewCanvas.width = w;
+        previewCanvas.height = h;
+      }
+
+      const img = previewCtx.createImageData(w, h);
+      const data = img.data;
+      const k = state.k;
+      const showContours = state.showContours;
+      const showPhase = state.showPhase;
+      const cx = state.cx;
+      const cy = state.cy;
+      const invScale = 1.0 / (state.scale / downscale);
+      const halfW = w * 0.5;
+      const halfH = h * 0.5;
+
+      const wOut = new Float64Array(2);
+      const rgbOut = new Uint8Array(3);
+
+      let idx = 0;
+      for (let py = 0; py < h; py++) {
+        const zy = cy - (py + 0.5 - halfH) * invScale;
+        for (let px = 0; px < w; px++) {
+          const zx = cx + (px + 0.5 - halfW) * invScale;
+          evalZeta(zx, zy, wOut);
+          complexToRgb(wOut[0], wOut[1], k, showContours, showPhase, rgbOut);
+          data[idx++] = rgbOut[0];
+          data[idx++] = rgbOut[1];
+          data[idx++] = rgbOut[2];
+          data[idx++] = 255;
+        }
+      }
+
+      previewCtx.putImageData(img, 0, 0);
+      plotCtx.imageSmoothingEnabled = true;
+      plotCtx.drawImage(previewCanvas, 0, 0, els.plotCanvas.width, els.plotCanvas.height);
+    }
+
+    function renderFullProgressive(token) {
+      const fullW = els.plotCanvas.width;
+      const fullH = els.plotCanvas.height;
+      const k = state.k;
+      const showContours = state.showContours;
+      const showPhase = state.showPhase;
+
+      const dprScale = fullW / canvasCssW;
+      const effectiveScale = state.scale * dprScale;
+      const invScale = 1.0 / effectiveScale;
+      const cx = state.cx;
+      const cy = state.cy;
+      const halfW = fullW * 0.5;
+      const halfH = fullH * 0.5;
+
+      const chunkRows = 24;
+      const wOut = new Float64Array(2);
+      const rgbOut = new Uint8Array(3);
+
+      setRenderStatus('rendering');
+
+      let currentRow = 0;
+
+      function renderChunk() {
+        if (state.renderToken !== token) return;
+
+        const startRow = currentRow;
+        const endRow = Math.min(fullH, startRow + chunkRows);
+        const rows = endRow - startRow;
+        const img = plotCtx.createImageData(fullW, rows);
+        const data = img.data;
+
+        let idx = 0;
+        for (let py = startRow; py < endRow; py++) {
+          const zy = cy - (py + 0.5 - halfH) * invScale;
+          for (let px = 0; px < fullW; px++) {
+            const zx = cx + (px + 0.5 - halfW) * invScale;
+            evalZeta(zx, zy, wOut);
+            complexToRgb(wOut[0], wOut[1], k, showContours, showPhase, rgbOut);
+            data[idx++] = rgbOut[0];
+            data[idx++] = rgbOut[1];
+            data[idx++] = rgbOut[2];
+            data[idx++] = 255;
+          }
+        }
+
+        plotCtx.putImageData(img, 0, startRow);
+        currentRow = endRow;
+
+        if (currentRow < fullH) {
+          requestAnimationFrame(renderChunk);
+        } else {
+          setRenderStatus('done');
+        }
+      }
+
+      requestAnimationFrame(renderChunk);
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. オーバーレイ描画（座標軸・臨界帯・臨界直線・零点・トレース点）
+    // --------------------------------------------------------------------------
+
+    function calcNiceStep(approxUnits) {
+      const pow10 = Math.pow(10, Math.floor(Math.log10(Math.max(1e-9, approxUnits))));
+      const norm = approxUnits / pow10;
+      if (norm < 1.5) return 1 * pow10;
+      if (norm < 3.5) return 2 * pow10;
+      if (norm < 7.5) return 5 * pow10;
+      return 10 * pow10;
+    }
+
+    function drawOverlay() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ctx = overlayCtx;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, canvasCssW, canvasCssH);
+
+      const origin = complexToScreen(0, 0);
+
+      if (state.showAxes) {
+        // 0) 臨界帯 0 < Re(s) < 1 のうっすら帯ガイド
+        const stripLeft = complexToScreen(0, 0).x;
+        const stripRight = complexToScreen(1, 0).x;
+        if (stripRight >= 0 && stripLeft <= canvasCssW) {
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.05)';
+          const x0 = Math.max(0, stripLeft);
+          const x1 = Math.min(canvasCssW, stripRight);
+          ctx.fillRect(x0, 0, Math.max(0, x1 - x0), canvasCssH);
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 5]);
+          if (stripRight >= -2 && stripRight <= canvasCssW + 2) {
+            ctx.beginPath();
+            ctx.moveTo(stripRight, 0);
+            ctx.lineTo(stripRight, canvasCssH);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        // 1) 実軸・虚軸
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        if (origin.y >= -2 && origin.y <= canvasCssH + 2) {
+          ctx.moveTo(0, origin.y);
+          ctx.lineTo(canvasCssW, origin.y);
+        }
+        if (origin.x >= -2 && origin.x <= canvasCssW + 2) {
+          ctx.moveTo(origin.x, 0);
+          ctx.lineTo(origin.x, canvasCssH);
+        }
+        ctx.stroke();
+
+        // 2) 臨界直線 Re(s) = 1/2（常に基準として表示）
+        const crit = complexToScreen(0.5, 0);
+        if (crit.x >= -2 && crit.x <= canvasCssW + 2) {
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.65)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(crit.x, 0);
+          ctx.lineTo(crit.x, canvasCssH);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '500 11px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.9)';
+          ctx.fillText('Re(s) = 1/2', crit.x + 6, 72);
+        }
+
+        // 3) 目盛りと数値ラベル
+        const step = calcNiceStep(85 / state.scale);
+        const minX = state.cx - (canvasCssW * 0.5) / state.scale;
+        const maxX = state.cx + (canvasCssW * 0.5) / state.scale;
+        const minY = state.cy - (canvasCssH * 0.5) / state.scale;
+        const maxY = state.cy + (canvasCssH * 0.5) / state.scale;
+
+        ctx.font = '500 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+
+        const axisYClamped = Math.max(14, Math.min(canvasCssH - 22, origin.y));
+        const startX = Math.ceil(minX / step) * step;
+        for (let gx = startX; gx <= maxX; gx += step) {
+          if (Math.abs(gx) < step * 1e-4) continue;
+          const pt = complexToScreen(gx, 0);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pt.x, axisYClamped - 3);
+          ctx.lineTo(pt.x, axisYClamped + 3);
+          ctx.stroke();
+
+          const label = Number(gx.toFixed(4)).toString();
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+          const tw = ctx.measureText(label).width + 6;
+          ctx.fillRect(pt.x - tw * 0.5, axisYClamped + 5, tw, 13);
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+          ctx.fillText(label, pt.x, axisYClamped + 6);
+        }
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const axisXClamped = Math.max(8, Math.min(canvasCssW - 44, origin.x));
+        const startY = Math.ceil(minY / step) * step;
+        for (let gy = startY; gy <= maxY; gy += step) {
+          if (Math.abs(gy) < step * 1e-4) continue;
+          const pt = complexToScreen(0, gy);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(axisXClamped - 3, pt.y);
+          ctx.lineTo(axisXClamped + 3, pt.y);
+          ctx.stroke();
+
+          const label = Number(gy.toFixed(4)).toString() + 'i';
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.65)';
+          const tw = ctx.measureText(label).width + 6;
+          ctx.fillRect(axisXClamped + 5, pt.y - 6.5, tw, 13);
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+          ctx.fillText(label, axisXClamped + 8, pt.y);
+        }
+      }
+
+      // 4) 非自明な零点・極マーカー
+      if (state.showZerosGuide) {
+        // 極 s = 1
+        const polePt = complexToScreen(1, 0);
+        if (polePt.x >= -20 && polePt.x <= canvasCssW + 20 && polePt.y >= -20 && polePt.y <= canvasCssH + 20) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.95)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(polePt.x - 5.5, polePt.y - 5.5);
+          ctx.lineTo(polePt.x + 5.5, polePt.y + 5.5);
+          ctx.moveTo(polePt.x + 5.5, polePt.y - 5.5);
+          ctx.lineTo(polePt.x - 5.5, polePt.y + 5.5);
+          ctx.stroke();
+        }
+
+        // 非自明な零点（正側・負側）
+        KNOWN_ZEROS_T.forEach((tz, idx) => {
+          [tz, -tz].forEach((signedT) => {
+            const p = complexToScreen(0.5, signedT);
+            if (p.x < -20 || p.x > canvasCssW + 20 || p.y < -20 || p.y > canvasCssH + 20) return;
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5.2, 0, Math.PI * 2);
+            ctx.stroke();
+
+            if (signedT > 0 && state.scale >= 6) {
+              const tag = `ρ${idx + 1}`;
+              ctx.font = '600 10px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              const tw = ctx.measureText(tag).width + 6;
+              ctx.fillStyle = 'rgba(9, 13, 22, 0.72)';
+              ctx.fillRect(p.x + 8, p.y - 7, tw, 14);
+              ctx.fillStyle = 'rgba(125, 211, 252, 0.95)';
+              ctx.fillText(tag, p.x + 11, p.y);
+            }
+          });
+        });
+      }
+
+      // 4.5) 臨界直線（または Re(s) = σ）トレース区間＆現在点 s = σ + it
+      if (state.lineGraphOpen) {
+        const linePtMin = complexToScreen(state.sigma, state.tMin);
+        const linePtMax = complexToScreen(state.sigma, state.tMax);
+        const curPt = complexToScreen(state.sigma, state.lineT);
+
+        if (curPt.x >= -20 && curPt.x <= canvasCssW + 20) {
+          // グラフ観察区間 [tMin, tMax] の薄いガイド線
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(linePtMin.x, Math.max(-10, Math.min(canvasCssH + 10, linePtMin.y)));
+          ctx.lineTo(linePtMax.x, Math.max(-10, Math.min(canvasCssH + 10, linePtMax.y)));
+          ctx.stroke();
+
+          // tMin から現在 t までの進行済みハイライト線
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.92)';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(linePtMin.x, Math.max(-10, Math.min(canvasCssH + 10, linePtMin.y)));
+          ctx.lineTo(curPt.x, Math.max(-10, Math.min(canvasCssH + 10, curPt.y)));
+          ctx.stroke();
+
+          // 始点 tMin ドット
+          if (linePtMin.y >= -10 && linePtMin.y <= canvasCssH + 10) {
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+            ctx.beginPath();
+            ctx.arc(linePtMin.x, linePtMin.y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 現在点 s = σ + it と上向き矢印（t 増加方向）
+          if (curPt.y >= -20 && curPt.y <= canvasCssH + 20) {
+            const arrowTipY = curPt.y - 14;
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.96)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(curPt.x, curPt.y);
+            ctx.lineTo(curPt.x, arrowTipY);
+            ctx.stroke();
+
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.moveTo(curPt.x, arrowTipY - 2);
+            ctx.lineTo(curPt.x - 4, arrowTipY + 5);
+            ctx.lineTo(curPt.x + 4, arrowTipY + 5);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#090d16';
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(curPt.x, curPt.y, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 5) ホバー／タップ位置のクロスヘア
+      if (state.cursorZ.active) {
+        const pt = complexToScreen(state.cursorZ.x, state.cursorZ.y);
+        if (pt.x >= 0 && pt.x <= canvasCssW && pt.y >= 0 && pt.y <= canvasCssH) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pt.x - 10, pt.y);
+          ctx.lineTo(pt.x - 3, pt.y);
+          ctx.moveTo(pt.x + 3, pt.y);
+          ctx.lineTo(pt.x + 10, pt.y);
+          ctx.moveTo(pt.x, pt.y - 10);
+          ctx.lineTo(pt.x, pt.y - 3);
+          ctx.moveTo(pt.x, pt.y + 3);
+          ctx.lineTo(pt.x, pt.y + 10);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. リアルタイム・インスペクター＆凡例の描画
+    // --------------------------------------------------------------------------
+
+    function formatComplex(re, im) {
+      if (!Number.isFinite(re) || !Number.isFinite(im)) return '∞ (発散)';
+      const fmt = (v) => {
+        const a = Math.abs(v);
+        if (a < 1e-12) return '0.000';
+        if (a >= 1e5 || a < 1e-3) return v.toExponential(2);
+        return v.toFixed(3);
+      };
+      const sign = im >= 0 ? '+' : '−';
+      return `${fmt(re)} ${sign} ${fmt(Math.abs(im))}i`;
+    }
+
+    function rgbToHex(r, g, b) {
+      return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+
+    const _inspW = new Float64Array(2);
+    const _inspRgb = new Uint8Array(3);
+
+    function updateInspector(zx, zy) {
+      evalZeta(zx, zy, _inspW);
+      const u = _inspW[0];
+      const v = _inspW[1];
+
+      const mag = Math.hypot(u, v);
+      const argRad = Math.atan2(v, u);
+      const argDeg = argRad * (180.0 / Math.PI);
+
+      complexToRgb(u, v, state.k, state.showContours, state.showPhase, _inspRgb);
+      const hex = rgbToHex(_inspRgb[0], _inspRgb[1], _inspRgb[2]);
+
+      els.inspSwatch.style.backgroundColor = hex;
+      els.inspHex.textContent = hex;
+      els.inspNeedle.setAttribute('transform', `rotate(${(-argDeg).toFixed(1)} 24 24)`);
+
+      els.inspZ.textContent = formatComplex(zx, zy);
+      els.inspW.textContent = formatComplex(u, v);
+
+      if (!Number.isFinite(mag) || mag > 1e10) {
+        els.inspMag.textContent = '∞ (極)';
+        els.inspLog2.textContent = 'log₂|ζ| = +∞';
+      } else if (mag === 0) {
+        els.inspMag.textContent = '0.0000';
+        els.inspLog2.textContent = 'log₂|ζ| = −∞';
+      } else {
+        els.inspMag.textContent = (mag >= 1e5 || mag < 1e-3) ? mag.toExponential(3) : mag.toFixed(4);
+        els.inspLog2.textContent = `log₂|ζ| = ${Math.log2(mag).toFixed(2)}`;
+      }
+
+      els.inspArgDeg.textContent = `${argDeg.toFixed(1)}°`;
+      els.inspArgRad.textContent = `${argRad.toFixed(3)} rad`;
+    }
+
+    function drawLegendWheel() {
+      const canvas = els.legendWheel;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const outerR = w * 0.46;
+      const innerR = w * 0.22;
+
+      const img = ctx.createImageData(w, h);
+      const data = img.data;
+      const rgb = new Uint8Array(3);
+
+      let idx = 0;
+      for (let py = 0; py < h; py++) {
+        for (let px = 0; px < w; px++) {
+          const dx = px - cx;
+          const dy = cy - py;
+          const r = Math.hypot(dx, dy);
+
+          if (r >= innerR && r <= outerR) {
+            let deg = Math.atan2(dy, dx) * (180 / Math.PI);
+            if (deg < 0) deg += 360;
+            hslToRgb(deg, 0.92, 0.5, rgb);
+            let alpha = 255;
+            if (r < innerR + 1.2) alpha = Math.round(255 * (r - innerR) / 1.2);
+            else if (r > outerR - 1.2) alpha = Math.round(255 * (outerR - r) / 1.2);
+            data[idx++] = rgb[0];
+            data[idx++] = rgb[1];
+            data[idx++] = rgb[2];
+            data[idx++] = Math.max(0, Math.min(255, alpha));
+          } else {
+            data[idx++] = 0;
+            data[idx++] = 0;
+            data[idx++] = 0;
+            data[idx++] = 0;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    function drawLegendLightness() {
+      const canvas = els.legendLightness;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const img = ctx.createImageData(w, h);
+      const data = img.data;
+      const rgb = new Uint8Array(3);
+
+      for (let px = 0; px < w; px++) {
+        const t = px / (w - 1);
+        const log10R = (t - 0.5) * 6.0;
+        const r = Math.pow(10, log10R);
+        complexToRgb(r, 0, state.k, state.showContours, false, rgb);
+
+        for (let py = 0; py < h; py++) {
+          const idx = (py * w + px) * 4;
+          data[idx] = rgb[0];
+          data[idx + 1] = rgb[1];
+          data[idx + 2] = rgb[2];
+          data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }
+
+    // --------------------------------------------------------------------------
+    // 7. 臨界直線グラフ（キャッシュ付きサンプリング・波形・w平面軌跡）
+    // --------------------------------------------------------------------------
+
+    const _lineBuf = new Float64Array(2);
+    const _lineRgb = new Uint8Array(3);
+
+    function ensureLineSamples() {
+      const key = `${state.sigma.toFixed(4)}|${state.tMin}|${state.tMax}`;
+      if (state.cacheKey === key && state.sampleTs) return;
+
+      const span = Math.max(1, state.tMax - state.tMin);
+      const samples = Math.max(700, Math.min(2400, Math.ceil(span * 24)));
+      const ts = new Float64Array(samples + 1);
+      const res = new Float64Array(samples + 1);
+      const ims = new Float64Array(samples + 1);
+      const mags = new Float64Array(samples + 1);
+      const args = new Float64Array(samples + 1);
+
+      let maxAbs = 2.0;
+      const sigma = state.sigma;
+
+      for (let i = 0; i <= samples; i++) {
+        const t = state.tMin + (i / samples) * span;
+        evalZeta(sigma, t, _lineBuf);
+        const u = _lineBuf[0];
+        const v = _lineBuf[1];
+        const mag = Math.hypot(u, v);
+        ts[i] = t;
+        res[i] = u;
+        ims[i] = v;
+        mags[i] = mag;
+        args[i] = Math.atan2(v, u) * (180 / Math.PI);
+        if (Number.isFinite(mag) && mag < 15) {
+          if (mag > maxAbs) maxAbs = mag;
+        }
+      }
+
+      state.cacheKey = key;
+      state.sampleCount = samples;
+      state.sampleTs = ts;
+      state.sampleRe = res;
+      state.sampleIm = ims;
+      state.sampleMag = mags;
+      state.sampleArg = args;
+      state.sampleMaxAbs = Math.max(2.5, Math.min(12.0, Math.ceil(maxAbs * 2) * 0.5 + 0.3));
+    }
+
+    function getWavePlotBox() {
+      return {
+        left: 34,
+        right: Math.max(40, waveCssW - 36),
+        top: 24,
+        bottom: Math.max(40, waveCssH - 22)
+      };
+    }
+
+    function updateLineReadout() {
+      const t = state.lineT;
+      els.valLineT.textContent = `t=${t.toFixed(2)}`;
+      els.sliderLineT.min = String(state.tMin);
+      els.sliderLineT.max = String(state.tMax);
+      els.sliderLineT.value = String(t);
+
+      evalZeta(state.sigma, t, _lineBuf);
+      const u = _lineBuf[0];
+      const v = _lineBuf[1];
+      const mag = Math.hypot(u, v);
+      const argDeg = Math.atan2(v, u) * (180 / Math.PI);
+
+      els.lineValMag.textContent = `|ζ|=${mag > 99 ? mag.toExponential(1) : mag.toFixed(2)}`;
+      els.lineValRe.textContent = `Re=${Math.abs(u) > 99 ? u.toExponential(1) : u.toFixed(2)}`;
+      els.lineValIm.textContent = `Im=${Math.abs(v) > 99 ? v.toExponential(1) : v.toFixed(2)}`;
+      els.lineValArg.textContent = `arg=${argDeg.toFixed(0)}°`;
+
+      // 現在までに通過した既知零点の数（Re=1/2 付近のみカウント）
+      const isCritical = Math.abs(state.sigma - 0.5) < 0.005;
+      if (isCritical) {
+        let passed = 0;
+        KNOWN_ZEROS_T.forEach((tz) => {
+          [tz, -tz].forEach((signedT) => {
+            if (signedT >= state.tMin - 0.05 && signedT <= t + 0.05) {
+              passed++;
+            }
+          });
+        });
+        els.lineOrbitInfo.textContent = `零点通過 ${passed}回`;
+        els.lineOrbitInfo.className = 'font-mono text-sky-300';
+      } else {
+        els.lineOrbitInfo.textContent = `Re=${state.sigma.toFixed(2)} (原点回避)`;
+        els.lineOrbitInfo.className = 'font-mono text-amber-300';
+      }
+    }
+
+    function drawLineWaveGraph() {
+      if (!state.lineGraphOpen) return;
+      ensureLineSamples();
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ctx = lineWaveCtx;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, waveCssW, waveCssH);
+
+      const box = getWavePlotBox();
+      const plotW = Math.max(10, box.right - box.left);
+      const plotH = Math.max(10, box.bottom - box.top);
+
+      const span = Math.max(1e-6, state.tMax - state.tMin);
+      const yLimit = state.sampleMaxAbs;
+      const valMin = -yLimit * 0.72;
+      const valMax = yLimit;
+
+      const yFromVal = (val) => {
+        const clamped = Math.max(valMin - 1, Math.min(valMax + 1, val));
+        return box.bottom - ((clamped - valMin) / (valMax - valMin)) * plotH;
+      };
+      const yFromDeg = (deg) => box.bottom - ((deg + 180) / 360) * plotH;
+      const xFromT = (t) => box.left + ((t - state.tMin) / span) * plotW;
+
+      // 横グリッド（値）
+      ctx.font = '500 9px "JetBrains Mono", monospace';
+      ctx.textBaseline = 'middle';
+      const yStep = calcNiceStep((valMax - valMin) / 4);
+      const yStart = Math.ceil(valMin / yStep) * yStep;
+      for (let val = yStart; val <= valMax + 1e-6; val += yStep) {
+        const y = yFromVal(val);
+        if (y < box.top - 2 || y > box.bottom + 2) continue;
+        const isZero = Math.abs(val) < yStep * 1e-4;
+        ctx.strokeStyle = isZero ? 'rgba(148, 163, 184, 0.45)' : 'rgba(51, 65, 85, 0.55)';
+        ctx.lineWidth = isZero ? 1.1 : 0.8;
+        ctx.beginPath();
+        ctx.moveTo(box.left, y);
+        ctx.lineTo(box.right, y);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+        ctx.textAlign = 'right';
+        ctx.fillText(isZero ? '0' : Number(val.toFixed(2)).toString(), box.left - 5, y);
+      }
+
+      // 右側縦軸ラベル（位相角）
+      if (state.lineSeries.arg) {
+        [
+          { deg: 180, label: '+180°' },
+          { deg: 0, label: '0°' },
+          { deg: -180, label: '-180°' }
+        ].forEach((tk) => {
+          const y = yFromDeg(tk.deg);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.65)';
+          ctx.textAlign = 'left';
+          ctx.fillText(tk.label, box.right + 3, y);
+        });
+      }
+
+      // 縦グリッド（虚部 t）
+      const tStep = calcNiceStep(span / 6);
+      const tStart = Math.ceil(state.tMin / tStep) * tStep;
+      for (let gt = tStart; gt <= state.tMax + 1e-6; gt += tStep) {
+        const x = xFromT(gt);
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.5)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(x, box.top);
+        ctx.lineTo(x, box.bottom);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const label = Math.abs(gt) < 1e-6 ? '0' : Number(gt.toFixed(2)).toString();
+        ctx.fillText(label, x, box.bottom + 5);
+      }
+
+      // 非自明な零点の縦ガイド
+      const yZero = yFromVal(0);
+      KNOWN_ZEROS_T.forEach((tz, idx) => {
+        [tz, -tz].forEach((signedT) => {
+          if (signedT < state.tMin || signedT > state.tMax) return;
+          const zx = xFromT(signedT);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(zx, box.top);
+          ctx.lineTo(zx, box.bottom);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(zx, yZero, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 間隔に余裕があるときは上部に ρk 番号を小さく表示
+          if (signedT > 0 && span <= 40) {
+            ctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(`ρ${idx + 1}`, zx, box.top - 3);
+          }
+        });
+      });
+
+      // クリッピング領域を設定して曲線を描画
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(box.left, box.top, plotW, plotH);
+      ctx.clip();
+
+      const samples = state.sampleCount;
+      const ts = state.sampleTs;
+      const res = state.sampleRe;
+      const ims = state.sampleIm;
+      const mags = state.sampleMag;
+      const args = state.sampleArg;
+
+      function strokeCurve(arr, yFn, color, width, jumpThreshold, dashed = false, skipNearZero = false) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        if (dashed) ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        let penDown = false;
+        let prevVal = 0;
+        for (let i = 0; i <= samples; i++) {
+          const val = arr[i];
+          if (!Number.isFinite(val) || (skipNearZero && mags[i] < 0.04)) {
+            penDown = false;
+            continue;
+          }
+          const x = xFromT(ts[i]);
+          const y = yFn(val);
+          if (!penDown || Math.abs(val - prevVal) > jumpThreshold) {
+            ctx.moveTo(x, y);
+            penDown = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+          prevVal = val;
+        }
+        ctx.stroke();
+        if (dashed) ctx.setLineDash([]);
+      }
+
+      if (state.lineSeries.arg) {
+        strokeCurve(args, yFromDeg, 'rgba(251, 191, 36, 0.78)', 1.3, 95, true, true);
+      }
+      if (state.lineSeries.re) {
+        strokeCurve(res, yFromVal, 'rgba(56, 189, 248, 0.9)', 1.65, yLimit * 1.5);
+      }
+      if (state.lineSeries.im) {
+        strokeCurve(ims, yFromVal, 'rgba(251, 113, 133, 0.9)', 1.65, yLimit * 1.5);
+      }
+      if (state.lineSeries.mag) {
+        strokeCurve(mags, yFromVal, 'rgba(248, 250, 252, 0.96)', 2.1, yLimit * 1.5);
+      }
+
+      ctx.restore();
+
+      // 現在 t の垂直カーソルライン＆各系列ドット
+      const curX = xFromT(state.lineT);
+      if (curX >= box.left - 1 && curX <= box.right + 1) {
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(curX, box.top);
+        ctx.lineTo(curX, box.bottom);
+        ctx.stroke();
+
+        evalZeta(state.sigma, state.lineT, _lineBuf);
+        const cu = _lineBuf[0];
+        const cv = _lineBuf[1];
+        const cmag = Math.hypot(cu, cv);
+        const carg = Math.atan2(cv, cu) * (180 / Math.PI);
+
+        const drawDot = (y, fill) => {
+          if (y < box.top || y > box.bottom) return;
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(curX, y, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        };
+
+        if (state.lineSeries.arg && cmag >= 0.02) drawDot(yFromDeg(carg), '#fbbf24');
+        if (state.lineSeries.re) drawDot(yFromVal(cu), '#38bdf8');
+        if (state.lineSeries.im) drawDot(yFromVal(cv), '#fb7185');
+        if (state.lineSeries.mag) drawDot(yFromVal(cmag), '#f8fafc');
+      }
+
+      ctx.restore();
+    }
+
+    function drawLineOrbitGraph() {
+      if (!state.lineGraphOpen) return;
+      ensureLineSamples();
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ctx = lineOrbitCtx;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, orbitCssW, orbitCssH);
+
+      const padTop = 22;
+      const padSide = 12;
+      const padBottom = 12;
+      const availW = Math.max(40, orbitCssW - padSide * 2);
+      const availH = Math.max(40, orbitCssH - padTop - padBottom);
+
+      // 原点 w = 0 が見やすく、全体ループも収まるスケール（やや右寄せ: Re中心 0.5）
+      const radius = Math.max(2.6, Math.min(6.0, state.sampleMaxAbs * 0.92));
+      const scale = Math.min(availW, availH) / (radius * 2.15);
+      const centerX = padSide + availW * 0.44;
+      const centerY = padTop + availH * 0.5;
+
+      const toPx = (u, v) => ({
+        x: centerX + u * scale,
+        y: centerY - v * scale
+      });
+
+      const o0 = toPx(0, 0);
+      const o1 = toPx(1, 0);
+
+      // 単位円 |w| = 1 のうっすら参照円
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.arc(o0.x, o0.y, scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 実軸・虚軸
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(6, o0.y);
+      ctx.lineTo(orbitCssW - 6, o0.y);
+      ctx.moveTo(o0.x, padTop);
+      ctx.lineTo(o0.x, orbitCssH - 6);
+      ctx.stroke();
+
+      ctx.font = '500 9px "JetBrains Mono", monospace';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.8)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText('0', o0.x - 6, o0.y + 4);
+      if (o1.x < orbitCssW - 10) {
+        ctx.fillText('1', o1.x, o0.y + 4);
+      }
+
+      // 軌跡を位相色で描画（全体は控えめ、通過済みは中輝度、現在 t の直近テールは鮮やか）
+      const samples = state.sampleCount;
+      const ts = state.sampleTs;
+      const res = state.sampleRe;
+      const ims = state.sampleIm;
+      const curT = state.lineT;
+      const tailSpan = Math.min(4.5, (state.tMax - state.tMin) * 0.16);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(4, padTop, orbitCssW - 8, orbitCssH - padTop - 4);
+      ctx.clip();
+
+      let prevPt = null;
+      let prevU = 0;
+      let prevV = 0;
+
+      for (let i = 0; i <= samples; i++) {
+        const u = res[i];
+        const v = ims[i];
+        if (!Number.isFinite(u) || !Number.isFinite(v)) {
+          prevPt = null;
+          continue;
+        }
+        const pt = toPx(u, v);
+        if (prevPt && Math.hypot(u - prevU, v - prevV) < 4.0) {
+          const t = ts[i];
+          let hue = Math.atan2(v, u) * (180 / Math.PI);
+          if (hue < 0) hue += 360;
+          hslToRgb(hue, 0.92, 0.56, _lineRgb);
+
+          let alpha = 0.16;
+          let lw = 1.1;
+          if (t <= curT) {
+            const age = curT - t;
+            if (age <= tailSpan) {
+              const boost = 1.0 - age / tailSpan;
+              alpha = 0.45 + 0.55 * boost;
+              lw = 1.6 + 1.4 * boost;
+            } else {
+              alpha = 0.36;
+              lw = 1.3;
+            }
+          }
+
+          ctx.strokeStyle = `rgba(${_lineRgb[0]}, ${_lineRgb[1]}, ${_lineRgb[2]}, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          ctx.moveTo(prevPt.x, prevPt.y);
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+        }
+        prevPt = pt;
+        prevU = u;
+        prevV = v;
+      }
+
+      // 原点 w = 0（零点の像）マーカー
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(o0.x, o0.y, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 現在点 w(t) = ζ(σ + it) と原点からのベクトル・進行矢印
+      evalZeta(state.sigma, curT, _lineBuf);
+      const curU = _lineBuf[0];
+      const curV = _lineBuf[1];
+      const curPt = toPx(curU, curV);
+
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(o0.x, o0.y);
+      ctx.lineTo(curPt.x, curPt.y);
+      ctx.stroke();
+
+      // 進行方向の小さな矢印（微小増分 Δt から算出）
+      const dtStep = 0.025;
+      evalZeta(state.sigma, curT + dtStep, _lineBuf);
+      const nxtPt = toPx(_lineBuf[0], _lineBuf[1]);
+      const dx = nxtPt.x - curPt.x;
+      const dy = nxtPt.y - curPt.y;
+      const dlen = Math.hypot(dx, dy);
+      if (dlen > 1e-4 && dlen < 40) {
+        const ux = dx / dlen;
+        const uy = dy / dlen;
+        const tipX = curPt.x + ux * 11;
+        const tipY = curPt.y + uy * 11;
+        const ang = Math.atan2(uy, ux);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.95)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(curPt.x, curPt.y);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - 5.5 * Math.cos(ang - 0.5), tipY - 5.5 * Math.sin(ang - 0.5));
+        ctx.lineTo(tipX - 5.5 * Math.cos(ang + 0.5), tipY - 5.5 * Math.sin(ang + 0.5));
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#090d16';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(curPt.x, curPt.y, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawLineGraphs() {
+      updateLineReadout();
+      drawLineWaveGraph();
+      drawLineOrbitGraph();
+    }
+
+    function setLineT(t, syncInspector = true) {
+      const clamped = Math.max(state.tMin, Math.min(state.tMax, t));
+      state.lineT = clamped;
+      drawLineGraphs();
+      drawOverlay();
+      if (syncInspector) {
+        updateInspector(state.sigma, clamped);
+      }
+      if (state.followCam && state.linePlaying) {
+        state.cx = state.sigma;
+        state.cy = clamped;
+        requestRender(false);
+      }
+    }
+
+    function setRange(tMin, tMax) {
+      state.tMin = tMin;
+      state.tMax = tMax;
+      state.cacheKey = '';
+      if (state.lineT < tMin || state.lineT > tMax) {
+        state.lineT = tMin + (tMax - tMin) * 0.4;
+      }
+
+      // プリセットボタンのハイライト更新
+      document.querySelectorAll('.range-preset-btn').forEach((btn) => {
+        const active = parseFloat(btn.dataset.tmin) === tMin && parseFloat(btn.dataset.tmax) === tMax;
+        if (active) {
+          btn.classList.add('bg-sky-500/20', 'border-sky-400', 'text-sky-200');
+          btn.classList.remove('bg-sci-bg/70', 'border-sci-border', 'text-slate-300', 'hover:bg-slate-800');
+        } else {
+          btn.classList.remove('bg-sky-500/20', 'border-sky-400', 'text-sky-200');
+          btn.classList.add('bg-sci-bg/70', 'border-sci-border', 'text-slate-300', 'hover:bg-slate-800');
+        }
+      });
+
+      drawLineGraphs();
+      drawOverlay();
+    }
+
+    function setSigma(newSigma) {
+      state.sigma = Math.max(0.10, Math.min(0.90, Math.round(newSigma * 100) / 100));
+      state.cacheKey = '';
+      els.sliderSigma.value = state.sigma.toFixed(2);
+
+      const isHalf = Math.abs(state.sigma - 0.5) < 1e-4;
+      els.valSigma.textContent = isHalf ? '0.50 (1/2)' : state.sigma.toFixed(2);
+      els.lineGraphTitle.textContent = isHalf ? '臨界直線グラフ' : '垂直直線グラフ';
+      els.lineGraphEq.textContent = isHalf ? 's = 1/2 + it' : `s = ${state.sigma.toFixed(2)} + it`;
+      els.hudLabel.textContent = isHalf
+        ? '臨界直線 Re(s) = 1/2 上の解析'
+        : `垂直直線 Re(s) = ${state.sigma.toFixed(2)} を比較中`;
+
+      if (isHalf) {
+        els.zetaDescription.textContent = '臨界直線 Re(s) = 1/2 上を t が上昇するとき、ζ(1/2 + it) の軌跡は原点 w = 0 を繰り返し通り抜けます。その通過点が、素数の分布を支配する非自明な零点です。';
+      } else {
+        els.zetaDescription.textContent = `走査線を Re(s) = ${state.sigma.toFixed(2)} へずらしています。右側の w 平面軌跡を見ると、ループが原点 w = 0 をわずかに外れて通過しなくなる様子が確かめられます。`;
+      }
+
+      drawLineGraphs();
+      drawOverlay();
+      updateInspector(state.sigma, state.lineT);
+    }
+
+    function startLineAnimation() {
+      if (state.linePlaying) return;
+      if (!state.lineGraphOpen) {
+        toggleLineGraphPanel(true);
+      }
+      state.linePlaying = true;
+      els.linePlayIcon.textContent = '⏸';
+      els.linePlayLabel.textContent = '停止';
+      els.btnLinePlay.classList.add('bg-sky-500/20', 'border-sky-400/60', 'text-sky-300');
+      els.btnLinePlay.classList.remove('bg-amber-500/15', 'border-amber-400/50', 'text-amber-300');
+
+      state.lineAnimLastTime = performance.now();
+
+      function tick(now) {
+        if (!state.linePlaying) return;
+        const dt = Math.min(0.08, (now - state.lineAnimLastTime) / 1000);
+        state.lineAnimLastTime = now;
+
+        // 約 10 秒で選択区間を端から端まで滑らかに上昇
+        const span = Math.max(1, state.tMax - state.tMin);
+        let nextT = state.lineT + dt * (span / 10.0);
+        if (nextT > state.tMax) {
+          nextT = state.tMin;
+        }
+        setLineT(nextT, true);
+        state.lineAnimRafId = requestAnimationFrame(tick);
+      }
+
+      state.lineAnimRafId = requestAnimationFrame(tick);
+    }
+
+    function stopLineAnimation() {
+      if (!state.linePlaying) return;
+      state.linePlaying = false;
+      if (state.lineAnimRafId) {
+        cancelAnimationFrame(state.lineAnimRafId);
+        state.lineAnimRafId = null;
+      }
+      els.linePlayIcon.textContent = '▶';
+      els.linePlayLabel.textContent = '移動';
+      els.btnLinePlay.classList.remove('bg-sky-500/20', 'border-sky-400/60', 'text-sky-300');
+      els.btnLinePlay.classList.add('bg-amber-500/15', 'border-amber-400/50', 'text-amber-300');
+      if (state.followCam) {
+        requestRender(true);
+      }
+    }
+
+    function toggleLineGraphPanel(forceState) {
+      const nextOpen = (typeof forceState === 'boolean') ? forceState : !state.lineGraphOpen;
+      state.lineGraphOpen = nextOpen;
+      if (nextOpen) {
+        els.lineGraphBody.classList.remove('hidden');
+        els.btnLineToggle.textContent = '閉じる';
+      } else {
+        stopLineAnimation();
+        els.lineGraphBody.classList.add('hidden');
+        els.btnLineToggle.textContent = '開く';
+      }
+      const oldViewW = canvasCssW / state.scale;
+      resizeCanvases();
+      state.scale = canvasCssW / oldViewW;
+      drawLineGraphs();
+      requestRender(false);
+    }
+
+    // --------------------------------------------------------------------------
+    // 8. サイドバーUI生成（範囲プリセット・非自明な零点一覧）
+    // --------------------------------------------------------------------------
+
+    function buildSidebarLists() {
+      // 範囲プリセット
+      els.rangePresets.innerHTML = '';
+      RANGE_PRESETS.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.tmin = String(p.tMin);
+        btn.dataset.tmax = String(p.tMax);
+        btn.textContent = p.label;
+        btn.className = 'range-preset-btn py-1.5 rounded-lg border font-mono text-[11px] font-medium transition';
+        btn.addEventListener('click', () => {
+          stopLineAnimation();
+          setRange(p.tMin, p.tMax);
+          // 定義域着色カメラも選択した臨界直線区間に合わせて見やすく調整
+          const midT = (p.tMin + p.tMax) * 0.5;
+          const span = Math.max(10, (p.tMax - p.tMin) * 1.08);
+          setCameraView({ cx: state.sigma, cy: midT, height: span });
+          requestRender(false);
+        });
+        els.rangePresets.appendChild(btn);
+      });
+
+      // 非自明な零点一覧
+      els.zerosList.innerHTML = '';
+      KNOWN_ZEROS_T.forEach((tz, idx) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'w-full text-left px-2.5 py-1.5 rounded-lg bg-sci-bg/70 hover:bg-slate-800 border border-sci-border/70 hover:border-sky-500/50 transition flex items-center justify-between gap-2';
+        item.innerHTML = `
+          <span class="text-sky-300 font-semibold shrink-0">ρ${idx + 1}</span>
+          <span class="text-slate-200 truncate">0.5 + ${tz.toFixed(6)}i</span>
+          <span class="text-slate-400 text-[10px] shrink-0">表示</span>
+        `;
+        item.title = 'クリックしてこの非自明な零点へ拡大＆グラフ位置を移動';
+        item.addEventListener('click', () => {
+          stopLineAnimation();
+          if (Math.abs(state.sigma - 0.5) > 1e-4) {
+            setSigma(0.5);
+          }
+          // 零点が現在のグラフ範囲外なら対応区間へ切り替え
+          if (tz < state.tMin || tz > state.tMax) {
+            if (tz <= 35) setRange(0, 35);
+            else if (tz <= 50) setRange(0, 50);
+            else setRange(35, 65);
+          }
+          setLineT(tz, true);
+          setCameraView({ cx: 0.5, cy: tz, width: 4.5 });
+          state.cursorZ = { x: 0.5, y: tz, active: true };
+          updateInspector(0.5, tz);
+          requestRender(false);
+        });
+        els.zerosList.appendChild(item);
+      });
+    }
+
+    // --------------------------------------------------------------------------
+    // 9. キャンバスリサイズ・ズーム・イベントバインド
+    // --------------------------------------------------------------------------
+
+    function resizeCanvases() {
+      const rect = els.container.getBoundingClientRect();
+      canvasCssW = Math.max(200, Math.floor(rect.width));
+      canvasCssH = Math.max(200, Math.floor(rect.height));
+
+      const plotDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const overlayDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      els.plotCanvas.width = Math.floor(canvasCssW * plotDpr);
+      els.plotCanvas.height = Math.floor(canvasCssH * plotDpr);
+
+      els.overlayCanvas.width = Math.floor(canvasCssW * overlayDpr);
+      els.overlayCanvas.height = Math.floor(canvasCssH * overlayDpr);
+
+      if (state.lineGraphOpen) {
+        const wRect = els.lineWaveCanvas.getBoundingClientRect();
+        if (wRect.width > 10 && wRect.height > 10) {
+          waveCssW = Math.floor(wRect.width);
+          waveCssH = Math.floor(wRect.height);
+          els.lineWaveCanvas.width = Math.floor(waveCssW * overlayDpr);
+          els.lineWaveCanvas.height = Math.floor(waveCssH * overlayDpr);
+        }
+
+        const oRect = els.lineOrbitCanvas.getBoundingClientRect();
+        if (oRect.width > 10 && oRect.height > 10) {
+          orbitCssW = Math.floor(oRect.width);
+          orbitCssH = Math.floor(oRect.height);
+          els.lineOrbitCanvas.width = Math.floor(orbitCssW * overlayDpr);
+          els.lineOrbitCanvas.height = Math.floor(orbitCssH * overlayDpr);
+        }
+      }
+    }
+
+    function zoomAt(screenX, screenY, factor) {
+      const before = screenToComplex(screenX, screenY);
+      const newScale = Math.max(2.0, Math.min(1e7, state.scale * factor));
+      state.scale = newScale;
+      const after = screenToComplex(screenX, screenY);
+      state.cx += before.x - after.x;
+      state.cy += before.y - after.y;
+      requestRender(false);
+    }
+
+    function bindEvents() {
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        const oldViewW = canvasCssW / state.scale;
+        resizeCanvases();
+        state.scale = canvasCssW / oldViewW;
+        drawLineGraphs();
+        requestRender(false);
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => requestRender(true), 200);
+      });
+
+      const canvas = els.plotCanvas;
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        state.isDragging = true;
+        state.dragStartX = e.clientX;
+        state.dragStartY = e.clientY;
+        state.dragOriginCx = state.cx;
+        state.dragOriginCy = state.cy;
+        canvas.style.cursor = 'grabbing';
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+
+        if (state.isDragging) {
+          const dx = e.clientX - state.dragStartX;
+          const dy = e.clientY - state.dragStartY;
+          state.cx = state.dragOriginCx - dx / state.scale;
+          state.cy = state.dragOriginCy + dy / state.scale;
+          requestRender(false);
+        }
+
+        if (sx >= 0 && sx <= rect.width && sy >= 0 && sy <= rect.height) {
+          const z = screenToComplex(sx, sy);
+          state.cursorZ.x = z.x;
+          state.cursorZ.y = z.y;
+          state.cursorZ.active = true;
+          updateInspector(z.x, z.y);
+          drawOverlay();
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (state.isDragging) {
+          state.isDragging = false;
+          canvas.style.cursor = 'crosshair';
+        }
+      });
+
+      canvas.addEventListener('mouseleave', () => {
+        if (!state.isDragging) {
+          state.cursorZ.active = false;
+          drawOverlay();
+        }
+      });
+
+      canvas.style.cursor = 'crosshair';
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        zoomAt(sx, sy, factor);
+      }, { passive: false });
+
+      canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          state.isDragging = true;
+          state.dragStartX = t.clientX;
+          state.dragStartY = t.clientY;
+          state.dragOriginCx = state.cx;
+          state.dragOriginCy = state.cy;
+
+          const z = screenToComplex(t.clientX - rect.left, t.clientY - rect.top);
+          state.cursorZ.x = z.x;
+          state.cursorZ.y = z.y;
+          state.cursorZ.active = true;
+          updateInspector(z.x, z.y);
+          drawOverlay();
+        } else if (e.touches.length === 2) {
+          state.isDragging = false;
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          state.pinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          state.pinchScale = state.scale;
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        if (e.touches.length === 1 && state.isDragging) {
+          const t = e.touches[0];
+          const dx = t.clientX - state.dragStartX;
+          const dy = t.clientY - state.dragStartY;
+          state.cx = state.dragOriginCx - dx / state.scale;
+          state.cy = state.dragOriginCy + dy / state.scale;
+
+          const z = screenToComplex(t.clientX - rect.left, t.clientY - rect.top);
+          state.cursorZ.x = z.x;
+          state.cursorZ.y = z.y;
+          updateInspector(z.x, z.y);
+          requestRender(false);
+        } else if (e.touches.length === 2 && state.pinchDist > 0) {
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const midX = (t0.clientX + t1.clientX) * 0.5 - rect.left;
+          const midY = (t0.clientY + t1.clientY) * 0.5 - rect.top;
+          const targetScale = state.pinchScale * (dist / state.pinchDist);
+          const factor = targetScale / state.scale;
+          zoomAt(midX, midY, factor);
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchend', () => {
+        state.isDragging = false;
+        state.pinchDist = 0;
+      });
+
+      // ズーム＆リセット
+      els.btnZoomIn.addEventListener('click', () => zoomAt(canvasCssW * 0.5, canvasCssH * 0.5, 1.45));
+      els.btnZoomOut.addEventListener('click', () => zoomAt(canvasCssW * 0.5, canvasCssH * 0.5, 1 / 1.45));
+      els.btnReset.addEventListener('click', () => {
+        setCameraView(DEFAULT_VIEW);
+        requestRender(false);
+      });
+
+      // 実部 σ コントロール
+      els.sliderSigma.addEventListener('input', (e) => {
+        setSigma(parseFloat(e.target.value));
+      });
+      els.btnSigmaHalf.addEventListener('click', () => setSigma(0.5));
+
+      els.optFollowCam.addEventListener('change', (e) => {
+        state.followCam = e.target.checked;
+      });
+
+      // おすすめ視点プリセット
+      document.querySelectorAll('.view-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.view;
+          if (mode === 'critical') {
+            setCameraView({ cx: 0.5, cy: 17.5, height: 38 });
+          } else if (mode === 'overview') {
+            setCameraView({ cx: -2, cy: 0, width: 14 });
+          } else if (mode === 'pole') {
+            setCameraView({ cx: 1, cy: 0, width: 4 });
+          } else if (mode === 'first-zero') {
+            setCameraView({ cx: 0.5, cy: KNOWN_ZEROS_T[0], width: 4.5 });
+            if (Math.abs(state.sigma - 0.5) > 1e-4) setSigma(0.5);
+            if (KNOWN_ZEROS_T[0] < state.tMin || KNOWN_ZEROS_T[0] > state.tMax) setRange(0, 35);
+            setLineT(KNOWN_ZEROS_T[0], true);
+          }
+          requestRender(false);
+        });
+      });
+
+      // コントラストスライダー k
+      els.sliderK.addEventListener('input', (e) => {
+        state.k = parseFloat(e.target.value);
+        els.valK.textContent = state.k.toFixed(2);
+        drawLegendLightness();
+        updateInspector(state.cursorZ.x, state.cursorZ.y);
+        requestRender(false);
+      });
+
+      // 表示オプション
+      els.optContours.addEventListener('change', (e) => {
+        state.showContours = e.target.checked;
+        drawLegendLightness();
+        updateInspector(state.cursorZ.x, state.cursorZ.y);
+        requestRender(false);
+      });
+
+      els.optPhase.addEventListener('change', (e) => {
+        state.showPhase = e.target.checked;
+        requestRender(false);
+      });
+
+      els.optAxes.addEventListener('change', (e) => {
+        state.showAxes = e.target.checked;
+        drawOverlay();
+      });
+
+      els.optZerosGuide.addEventListener('change', (e) => {
+        state.showZerosGuide = e.target.checked;
+        drawOverlay();
+      });
+
+      // 臨界直線グラフのイベント
+      els.btnLineToggle.addEventListener('click', () => toggleLineGraphPanel());
+
+      els.btnLinePlay.addEventListener('click', () => {
+        if (state.linePlaying) stopLineAnimation();
+        else startLineAnimation();
+      });
+
+      els.sliderLineT.addEventListener('input', (e) => {
+        stopLineAnimation();
+        const val = parseFloat(e.target.value);
+        if (Number.isFinite(val)) {
+          setLineT(val, true);
+        }
+      });
+
+      document.querySelectorAll('.series-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.series;
+          if (!(key in state.lineSeries)) return;
+          state.lineSeries[key] = !state.lineSeries[key];
+          btn.style.opacity = state.lineSeries[key] ? '1' : '0.35';
+          drawLineWaveGraph();
+        });
+      });
+
+      function tFromWaveClientX(clientX) {
+        const rect = els.lineWaveCanvas.getBoundingClientRect();
+        const sx = clientX - rect.left;
+        const box = getWavePlotBox();
+        const ratio = Math.max(0, Math.min(1, (sx - box.left) / Math.max(1, box.right - box.left)));
+        return state.tMin + ratio * (state.tMax - state.tMin);
+      }
+
+      els.lineWaveCanvas.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        stopLineAnimation();
+        state.lineDragging = true;
+        setLineT(tFromWaveClientX(e.clientX), true);
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (state.lineDragging) {
+          setLineT(tFromWaveClientX(e.clientX), true);
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        state.lineDragging = false;
+      });
+
+      els.lineWaveCanvas.addEventListener('mousemove', (e) => {
+        if (!state.lineDragging && !state.linePlaying) {
+          setLineT(tFromWaveClientX(e.clientX), true);
+        }
+      });
+
+      els.lineWaveCanvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          e.preventDefault();
+          stopLineAnimation();
+          state.lineDragging = true;
+          setLineT(tFromWaveClientX(e.touches[0].clientX), true);
+        }
+      }, { passive: false });
+
+      els.lineWaveCanvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1 && state.lineDragging) {
+          e.preventDefault();
+          setLineT(tFromWaveClientX(e.touches[0].clientX), true);
+        }
+      }, { passive: false });
+
+      els.lineWaveCanvas.addEventListener('touchend', () => {
+        state.lineDragging = false;
+      });
+    }
+
+    // --------------------------------------------------------------------------
+    // 10. 起動シーケンス
+    // --------------------------------------------------------------------------
+
+    window.onload = function () {
+      try {
+        buildSidebarLists();
+        resizeCanvases();
+        setCameraView(DEFAULT_VIEW);
+        drawLegendWheel();
+        drawLegendLightness();
+        bindEvents();
+        setRange(0, 35);
+        setSigma(0.5);
+        setLineT(KNOWN_ZEROS_T[0], true);
+        requestRender(false);
+      } catch (err) {
+        console.error('初期化エラー:', err);
+      }
+    };
+  </script>
+</body>
+</html>

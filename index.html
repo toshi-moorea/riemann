@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数学・複素関数ビジュアライザー一覧</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: #f4f6f9;
+      color: #333;
+      max-width: 720px;
+      margin: 40px auto;
+      padding: 0 20px;
+      line-height: 1.6;
+    }
+    h1 {
+      font-size: 1.6rem;
+      border-bottom: 2px solid #2b6cb0;
+      padding-bottom: 10px;
+      margin-bottom: 24px;
+      color: #1a202c;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    .card a {
+      text-decoration: none;
+      color: #2b6cb0;
+      font-size: 1.2rem;
+      font-weight: bold;
+      display: block;
+      margin-bottom: 6px;
+    }
+    .card a:hover {
+      text-decoration: underline;
+    }
+    .card p {
+      margin: 0;
+      font-size: 0.95rem;
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>数学ビジュアライザー 作品一覧</h1>
+
+  <!-- 1つ目の作品 -->
+  <div class="card">
+    <a href="riemann-prime.html">リーマンの素数階段</a>
+    <p>素数の個数を数える階段関数と、リーマンの明示公式による波の重ね合わせ・近似の様子を可視化します。</p>
+  </div>
+
+  <!-- 2つ目の作品 -->
+  <div class="card">
+    <a href="complex-zn-plus-1.html">複素関数ビューワー：f(z) = zⁿ + 1</a>
+    <p>複素平面上の点 z に対する zⁿ + 1 の値（偏角と絶対値）を色のグラデーションで可視化します。</p>
+  </div>
+
+  <!-- 3つ目の作品 -->
+  <div class="card">
+    <a href="complex-zeta.html">複素関数ビューワー：ゼータ関数 ζ(s)</a>
+    <p>リーマンのゼータ関数が複素平面上で描く美しい模様や零点の様子を色で観察できます。</p>
+  </div>
+
+  <!-- 今後作品を増やすときは、上の <div class="card">...</div> をコピーして下に貼り付けてください -->
+
+</body>
+</html>
